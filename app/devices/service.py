@@ -89,6 +89,8 @@ class LookupResult:
         device, book, found = self.device, self.chromebook, []
         if not device:
             return found
+        if not device.asset_id and self.chromebook:
+            found.append("Google has this Chromebook, but Incident IQ does not.")
         if device.asset_tag and device.asset_tag == device.serial:
             found.append("The asset tag in Incident IQ is the serial number, so a real tag was never entered.")
         if not book:
@@ -138,6 +140,8 @@ def lookup(query):
 
     config.record_ok()
     result = LookupResult(query, FOUND if devices else NOT_FOUND, devices=devices, iiq_url=client.base_url)
+    if not devices:
+        _google_only(result)
     if result.device:
         _add_owner_fees(client, result.device)
         _add_tickets(client, result.device, result)
@@ -185,9 +189,21 @@ def _ask(config, part, question):
     return answer
 
 
+def _google_only(result):
+    """A Chromebook Google has and Incident IQ does not, looked up by serial."""
+    config = GoogleConfig.load()
+    if not config.configured:
+        return
+    raw = _ask(config, result.google, lambda client: client.find_chromebook(result.query))
+    if raw:
+        result.state, result.google.state = FOUND, FOUND
+        result.chromebook = normalize_chromebook(raw)
+        result.devices = [Device(serial=str(raw.get("serialNumber") or result.query), model=str(raw.get("model") or ""))]
+
+
 def _add_google(result):
     config = GoogleConfig.load()
-    if not config.configured or not result.device.serial:
+    if not config.configured or not result.device.serial or result.chromebook:
         return
     result.google.state = NOT_FOUND
     raw = _ask(config, result.google, lambda client: client.find_chromebook(result.device.serial))

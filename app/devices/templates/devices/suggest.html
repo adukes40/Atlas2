@@ -1,0 +1,9 @@
+{% if people or hits %}<div class="dd" id="q-menu" role="listbox" aria-label="Matches">
+{% if people %}<h3>People</h3>
+{% for p in people %}<a role="option" href="{% url 'person360' p.user_id %}"><b>{{ p.name|default:p.email }}</b><span>{{ p.role }}{% if p.grade %} · Grade {{ p.grade }}{% endif %}{% if p.school %} · {{ p.school }}{% endif %}</span><span class="r">{% if p.devices %}{{ p.devices }} device{{ p.devices|pluralize }}{% else %}No device{% endif %}</span></a>
+{% endfor %}{% endif %}
+{% if hits %}<h3>Devices</h3>
+{% for hit in hits %}{% with d=hit.device %}<a role="option" href="{% url 'device360' %}?q={{ d.key|urlencode }}"><b class="mono">{{ d.key }}</b><span>{% firstof d.model d.google_model "Device" %} · {{ hit.matched }}</span><span class="r">{{ hit.seen }}</span></a>
+{% endwith %}{% endfor %}{% endif %}
+<div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to pick, <kbd>Enter</kbd> to open</span><a href="{% url 'device360' %}?q={{ query|urlencode }}">See all matches</a></div>
+</div>{% endif %}

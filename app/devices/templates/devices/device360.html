@@ -86,7 +86,7 @@
   <section class="card">
     <div class="card-head"><h2>Who has it</h2><span class="src">Incident IQ</span></div>
     {% if device.owner %}
-    <p class="who"><b>{{ device.owner.name|default:"Unknown" }}</b>{% if device.owner.user_id %} <a href="{{ result.iiq_url }}/agent/users/{{ device.owner.user_id|urlencode }}" target="_blank" rel="noopener">Incident IQ</a>{% endif %}</p>
+    <p class="who"><b>{% if device.owner.user_id %}<a href="{% url 'person360' device.owner.user_id %}">{{ device.owner.name|default:"Unknown" }}</a>{% else %}{{ device.owner.name|default:"Unknown" }}{% endif %}</b>{% if device.owner.user_id %} <a href="{{ result.iiq_url }}/agent/users/{{ device.owner.user_id|urlencode }}" target="_blank" rel="noopener">Incident IQ</a>{% endif %}</p>
     {% if device.owner.role %}<p class="muted">{{ device.owner.role }}</p>{% endif %}
     <dl>
       {% if device.owner.school_id %}<div class="kv"><dt>ID</dt><dd class="mono">{{ device.owner.school_id }}</dd></div>{% endif %}
@@ -245,6 +245,39 @@
 {% endif %}
 {% endwith %}
 
+{% elif people or hits %}
+<div class="sr-head"><h1>{{ matches }} match{{ matches|pluralize:"es" }} for <span class="mono">{{ query }}</span></h1><span class="muted">From last night's copy</span></div>
+{% if people %}
+<section class="sr-sec">
+  <h2 class="rep-group">People · {{ people|length }}</h2>
+  <div class="table-wrap"><table class="rep-table">
+    <thead><tr><th>Name</th><th>Role</th><th>School</th><th>Email</th><th>Devices</th></tr></thead>
+    <tbody>{% for p in people %}<tr>
+      <td><a href="{% url 'person360' p.user_id %}">{{ p.name|default:p.email }}</a>{% if not p.active %} <span class="chip">Inactive</span>{% endif %}</td>
+      <td>{{ p.role }}{% if p.grade %} · Grade {{ p.grade }}{% endif %}</td><td>{{ p.school }}</td>
+      <td class="mono">{{ p.email }}</td><td>{% if p.devices %}{{ p.devices }} device{{ p.devices|pluralize }}{% else %}None{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if hits %}
+<section class="sr-sec">
+  <h2 class="rep-group">Devices · {{ hits|length }}</h2>
+  <div class="table-wrap"><table class="rep-table">
+    <thead><tr><th>Asset tag</th><th>Serial</th><th>Model</th><th>Assigned to</th><th>Status</th><th>Last seen</th><th>Matched on</th></tr></thead>
+    <tbody>{% for hit in hits %}{% with d=hit.device %}<tr>
+      <td class="mono"><a href="{% url 'device360' %}?q={{ d.key|urlencode }}">{{ d.asset_tag|default:"—" }}</a></td>
+      <td class="mono">{{ d.serial }}</td><td>{% firstof d.model d.google_model "—" %}</td>
+      <td>{% if d.owner %}{{ d.owner.name|default:d.owner.email }}{% elif not d.in_iiq %}Not in Incident IQ{% else %}—{% endif %}</td>
+      <td>{% firstof d.iiq_status d.google_status "—" %}</td>
+      <td>{{ hit.seen|default:"—" }}</td>
+      <td class="muted">{{ hit.matched }}</td>
+    </tr>{% endwith %}{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if people|length == 50 or hits|length == 50 %}<p class="muted">Showing the first 50 of each. Type more to narrow it.</p>{% endif %}
+
 {% elif result and result.devices %}
 <div><h1>{{ result.devices|length }} matches for <span class="mono">{{ query }}</span></h1><p class="muted">Pick the one you mean.</p></div>
 <section class="card narrow">
@@ -260,7 +293,7 @@
 <section class="card narrow" aria-live="polite">
   {% if result.state == "not_found" %}
   <div class="card-head"><h2>Nothing found</h2><span class="src mono">{{ query }}</span></div>
-  <p>Incident IQ has no device with that asset tag or serial number.</p>
+  <p>Nothing in Incident IQ or last night's copy matches: no asset tag, serial, name, email, MAC or IP.</p>
   <p class="muted">Check for a typo, or scan the tag again.</p>
   {% elif result.state == "not_connected" %}
   <div class="card-head"><h2>Nothing to look up yet</h2><span class="src mono">{{ query }}</span></div>
@@ -279,8 +312,8 @@
   <p class="muted">One device, assembled from Incident IQ, Google Workspace, Mist and Meraki.</p>
 </div>
 <section class="card narrow">
-  <div class="card-head"><h2>Look up a device</h2></div>
-  <p>Type or scan an asset tag or serial number in the box above.</p>
+  <div class="card-head"><h2>Look up a device or person</h2></div>
+  <p>Type or scan an asset tag or serial in the box above, or search by part of one, a name, email, MAC or IP.</p>
   <p class="muted">You will see who the device is assigned to, its status, any balance owed, and open tickets.</p>
 </section>
 {% endif %}
