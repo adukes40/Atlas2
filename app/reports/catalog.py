@@ -88,6 +88,11 @@ PEOPLE_FIELDS = _fields(
     ("chromebooks", "Chromebooks assigned", "number", ATLAS),
     ("devices", "Assets assigned", "number", IIQ),
     ("device_tags", "Asset tags", "text", IIQ),
+    ("homeroom", "Homeroom", "text", IIQ),
+    ("username", "Username", "text", IIQ),
+    ("created", "Added to Incident IQ", "when", IIQ),
+    ("google_ou", "Google OU", "text", GOOGLE),
+    ("google_last_login", "Last Google sign-in", "when", GOOGLE),
 )
 
 LOOKUP_FIELDS = _fields(

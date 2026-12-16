@@ -18,6 +18,10 @@ class Person:
     homeroom: str = ""
     location_id: str = ""
     location: str = ""  # filled in by the lookup service
+    username: str = ""
+    created: str = ""  # when Incident IQ added them, ISO
+    google_ou: str = ""
+    google_last_login: str = ""  # YYYY-MM-DD, from Incident IQ's Google sync
 
 
 @dataclass
@@ -65,6 +69,7 @@ class Ticket:
     subject: str = ""
     status: str = ""
     opened: str = ""  # YYYY-MM-DD
+    closed: bool = False
 
 
 @dataclass
@@ -193,6 +198,7 @@ def normalize_ticket(raw):
         subject=_text(raw.get("Subject")),
         status=_text((raw.get("WorkflowStep") or {}).get("StepName")),
         opened=_text(raw.get("CreatedDate"))[:10],
+        closed=raw.get("IsClosed") is True,
     )
 
 
@@ -221,6 +227,30 @@ def normalize_user(raw):
         grade=_text(raw.get("Grade")),
         homeroom=_text(raw.get("Homeroom")),
         location=_text(raw.get("LocationName")) or _text(location.get("Name")),
+        username=_text(raw.get("Username")),
+        created=_text(raw.get("CreatedDate")),
     )
+    google = _custom_row(raw, "OrgUnitPath") or {}
+    person.google_ou = _text(google.get("OrgUnitPath"))
+    person.google_last_login = _text(google.get("LastLoginDate"))[:10]
     active = raw.get("IsActive", True) is not False and not raw.get("IsDeleted")
     return person, _fees(raw), active
+
+
+def _custom_row(raw, marker):
+    """The first row of the JSON-list custom field whose text contains `marker`,
+    or None. Incident IQ's add-on apps keep their data this way; finding the
+    field by its shape means no district-specific field ID is needed."""
+    for custom in raw.get("CustomFieldValues") or []:
+        value = custom.get("Value") if isinstance(custom, dict) else None
+        if not isinstance(value, str) or marker not in value:
+            continue
+        try:
+            rows = json.loads(value)
+        except ValueError:
+            continue
+        row = rows[0] if isinstance(rows, list) and rows else rows
+        if isinstance(row, dict):
+            return row
+    return None
+

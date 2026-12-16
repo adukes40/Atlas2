@@ -159,6 +159,29 @@ class SyncTests(TestCase):
         for slug, count in expected.items():
             self.assertEqual(catalog.count(BY_SLUG[slug]), count, slug)
 
+    def test_a_sync_keeps_earlier_sign_ins(self):
+        from .models import SignIn
+
+        SignIn.objects.create(email="earlier@students.example", serial="7XK2RT3", last_seen=timezone.now() - timedelta(days=90))
+        sync()
+        self.assertTrue(SignIn.objects.filter(email="earlier@students.example").exists())
+        self.assertTrue(SignIn.objects.filter(email="friend@students.example").exists())
+        sync()  # a second night updates the same row
+        self.assertEqual(SignIn.objects.filter(email="friend@students.example").count(), 1)
+        self.assertTrue(Device.objects.exclude(lan_ip="").exists())  # kept for search by IP
+
+    def test_people_get_their_google_sign_in_and_homeroom(self):
+        google = json.dumps([{"LastLoginDate": "2026-10-01", "OrgUnitPath": "/Students/North"}])
+        routes = {**IIQ_ROUTES, "/users?$p=0&$s=500": page(
+            person("u-1", "jsample@students.example", Homeroom="B214", Username="jsample",
+                   CustomFieldValues=[{"Value": FEES}, {"Value": google}]),
+        )}
+        self.assertEqual(sync(routes).state, SyncRun.DONE)
+        jordan = Person.objects.get(user_id="u-1")
+        self.assertEqual((jordan.homeroom, jordan.username, jordan.google_ou), ("B214", "jsample", "/Students/North"))
+        self.assertEqual(jordan.google_last_login.date().isoformat(), "2026-10-01")
+        self.assertEqual(jordan.fee_balance, Decimal("30"))  # the Google field is not mistaken for fees
+
     def test_a_google_failure_keeps_yesterdays_copy(self):
         sync()
         run = sync(google=FakeResponse(status=403))

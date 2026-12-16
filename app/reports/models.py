@@ -71,9 +71,14 @@ class Person(models.Model):
     active = models.BooleanField(default=True)
     fee_balance = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     fee_past_due = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    chromebooks = models.IntegerField(default=0)  # assigned devices that Google also has
+    chromebooks = models.IntegerField(default=0)  # assigned devices Google also has; by IIQ model or category without Google
     devices = models.IntegerField(default=0)  # every assigned asset
     device_tags = models.CharField(max_length=300, blank=True)
+    homeroom = models.CharField(max_length=100, blank=True)
+    username = models.CharField(max_length=200, blank=True)
+    created = models.DateTimeField(null=True, blank=True)  # when Incident IQ added them
+    google_ou = models.CharField(max_length=300, blank=True)
+    google_last_login = models.DateTimeField(null=True, blank=True)  # from Incident IQ's Google sync
 
 
 class Device(models.Model):
@@ -104,6 +109,7 @@ class Device(models.Model):
     google_asset_id = models.CharField(max_length=100, blank=True)
     macs = models.CharField(max_length=40, blank=True)
     wan_ip = models.CharField(max_length=45, blank=True)
+    lan_ip = models.CharField(max_length=45, blank=True, db_index=True)  # Google's last known, for search
     # Mist
     last_on_network = models.DateTimeField(null=True, blank=True)
     network_place = models.CharField(max_length=200, blank=True)
@@ -130,6 +136,18 @@ class Sighting(models.Model):
     ssid = models.CharField(max_length=100, blank=True)
     policy = models.CharField(max_length=200, blank=True)
     vlan = models.CharField(max_length=20, blank=True)
+
+
+class SignIn(models.Model):
+    """Who Google said last used a Chromebook, kept night after night. The nightly
+    copy only holds today's most recent user; this keeps the earlier ones."""
+
+    email = models.CharField(max_length=200)  # lowercased
+    serial = models.CharField(max_length=100)
+    last_seen = models.DateTimeField()  # the device's last sync while they were its most recent user
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["email", "serial"], name="one_sign_in_per_person_device")]
 
 
 class DailyCount(models.Model):
