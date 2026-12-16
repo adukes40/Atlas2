@@ -163,9 +163,29 @@ class DeviceChange(models.Model):
     class Meta:
         ordering = ["-at", "id"]
 
+    GROUPS = {  # filter chip on Device 360: its fields
+        "Assigned to": ("owner",),
+        "Status": ("iiq_status", "google_status", "in_iiq", "in_google"),
+        "OU": ("org_unit",),
+        "Last user": ("recent_user",),
+        "Location": ("iiq_location", "network_place", "access_point"),
+    }
+    SOURCES = {"owner": "Incident IQ", "iiq_status": "Incident IQ", "iiq_location": "Incident IQ", "in_iiq": "Incident IQ",
+               "in_google": "Google", "google_status": "Google", "org_unit": "Google", "recent_user": "Google",
+               "network_place": "Mist", "access_point": "Mist"}
+
     @property
     def label(self):
         return self.FIELDS.get(self.field, self.field)
+
+    @property
+    def source(self):
+        return self.SOURCES.get(self.field, "")
+
+    @property
+    def joined(self):
+        """For in_iiq / in_google: True when added, False when removed, None for other fields."""
+        return bool(self.new) if self.field in ("in_iiq", "in_google") else None
 
 
 class DailyCount(models.Model):

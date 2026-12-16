@@ -31,7 +31,7 @@ from integrations.testing import (
     items,
 )
 
-from reports.models import NetDevice
+from reports.models import DeviceChange, NetDevice
 from reports.models import Sighting as NightlySighting
 
 from .models import LookupLog
@@ -81,6 +81,28 @@ class LookupTests(TestCase):
         self.assertContains(page, 'class="cell at"', count=2)
         self.assertNotContains(page, "Old ticket")
         self.assertNotContains(page, "Someone else&#x27;s")
+
+    def test_history_shows_what_changed_newest_first_and_filters(self):
+        from datetime import datetime, timezone as tz
+        page, _ = self.look_up("104482")
+        self.assertContains(page, "No changes recorded yet")
+        at = lambda day: datetime(2026, 12, day, 7, tzinfo=tz.utc)
+        DeviceChange.objects.create(serial="7XK2RT3", at=at(2), field="owner", old="Alex Rivera", new="", old_person="u-9")
+        DeviceChange.objects.create(serial="7XK2RT3", at=at(9), field="org_unit", old="/Storage", new="/Students/North Middle")
+        DeviceChange.objects.create(serial="7XK2RT3", at=at(9), field="in_google", old="", new="yes")
+        DeviceChange.objects.create(serial="OTHER", at=at(9), field="org_unit", old="/A", new="/B")
+        page, _ = self.look_up("104482")
+        text = page.content.decode()
+        self.assertContains(page, "All 3")
+        self.assertContains(page, "Added to Google")
+        self.assertContains(page, "<s>Alex Rivera</s>")
+        self.assertContains(page, "<strong>Nobody</strong>")
+        self.assertNotContains(page, "/B</strong>")
+        self.assertLess(text.index("/Students/North Middle"), text.index("Alex Rivera"))  # newest first
+        with incident_iq(STANDARD):
+            page = self.client.get(self.url, {"q": "104482", "history": "OU"})
+        self.assertContains(page, "/Students/North Middle")
+        self.assertNotContains(page, "Alex Rivera")
 
     def test_fees_come_from_the_assigned_person_when_they_have_a_record(self):
         routes = dict(STANDARD)
