@@ -14,6 +14,7 @@ class Organization(models.Model):
     wan_ips = models.TextField(blank=True)
     # A theme file uploaded in Settings: CSS that sets the same variables as themes/slate.css.
     theme_upload = models.TextField(blank=True)
+    history_days = models.PositiveIntegerField(default=365)  # device history kept; 0 keeps it all
 
     def save(self, *args, **kwargs):
         self.pk = 1

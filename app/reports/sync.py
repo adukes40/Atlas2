@@ -13,7 +13,7 @@ Only reads from the vendors, with the same keys Device 360 uses.
 
 import logging
 import time
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.db import transaction
@@ -28,7 +28,7 @@ from integrations.mist.normalize import normalize_ap, normalize_psk, normalize_w
 from integrations.models import GoogleConfig, IncidentIQConfig, MerakiConfig, MistConfig
 from integrations.network import mac_plain
 
-from .models import DailyCount, Device, NetDevice, Person, Psk, Sighting, SwitchPort, SyncRun, Wlan
+from .models import DailyCount, Device, DeviceChange, NetDevice, Person, Psk, Sighting, SwitchPort, SyncRun, Wlan
 
 log = logging.getLogger("atlas.sync")
 
@@ -264,6 +264,7 @@ def _mist(client, macs):
         if mac in macs and isinstance(stamp, (int, float)) and stamp > latest.get(mac, {}).get("timestamp", 0):
             latest[mac] = raw
     known = Sighting.objects.in_bulk(list(latest))
+    ap_names = dict(NetDevice.objects.values_list("mac", "name"))  # yesterday's gear copy is enough for names
     changed = []
     for mac, raw in latest.items():
         seen = datetime.fromtimestamp(raw["timestamp"], tz=dt_timezone.utc)
@@ -273,13 +274,14 @@ def _mist(client, macs):
             mac=mac,
             last_seen=seen,
             place=client.site_name(str(raw.get("site_id") or "")),
+            access_point=_text(ap_names.get(mac_plain(raw.get("last_ap"))) or raw.get("last_ap"))[:200],
             ssid=_text(raw.get("last_ssid"))[:100],
             policy=_text(raw.get("last_psk_name"))[:200],
             vlan=_text(raw.get("last_vlan"))[:20],
         ))
     Sighting.objects.bulk_create(
         changed, batch_size=1000, update_conflicts=True, unique_fields=["mac"],
-        update_fields=["last_seen", "place", "ssid", "policy", "vlan"],
+        update_fields=["last_seen", "place", "access_point", "ssid", "policy", "vlan"],
     )
     return None, f"{len(latest):,} Chromebooks seen on Wi-Fi in the last day"
 
@@ -482,7 +484,7 @@ def _finish(devices, persons, google_on):
         seen = [sightings[m] for m in device.macs.split(",") if m in sightings]
         if seen:
             last = max(seen, key=lambda s: s.last_seen)
-            device.last_on_network, device.network_place = last.last_seen, last.place
+            device.last_on_network, device.network_place, device.access_point = last.last_seen, last.place, last.access_point
             device.ssid, device.network_policy, device.vlan = last.ssid, last.policy, last.vlan
         stamps = [t for t in (device.last_sync, device.last_on_network) if t]
         device.last_seen_anywhere = max(stamps) if stamps else None
@@ -499,11 +501,52 @@ def _finish(devices, persons, google_on):
             owner.device_tags = _cut_tags(owner.device_tags, device.key)
 
     with transaction.atomic():
+        _record_changes(devices, persons, organization.history_days)
         Device.objects.all().delete()
         Person.objects.all().delete()
         Person.objects.bulk_create(persons.values(), batch_size=1000)
         Device.objects.bulk_create(devices.values(), batch_size=1000)
     return len(devices), len(persons)
+
+
+# Fields that belong to one system: not compared when the device joins or leaves it.
+IIQ_SIDE, GOOGLE_SIDE = ("owner", "iiq_status", "iiq_location"), ("google_status", "org_unit", "recent_user")
+NETWORK_SIDE = ("network_place", "access_point")
+
+
+def _record_changes(devices, persons, keep_days):
+    """Store what changed on each device since the copy being replaced, and
+    drop history older than keep_days. Any platform this sync did not fetch
+    was rebuilt from the copy itself, so it shows no change."""
+    if keep_days:
+        DeviceChange.objects.filter(at__lt=timezone.now() - timedelta(days=keep_days)).delete()
+    names = dict(Person.objects.values_list("user_id", "name"))
+    names.update((p.user_id, p.name) for p in persons.values())
+    columns = ["serial", "in_iiq", "in_google", "owner_id", *IIQ_SIDE[1:], *GOOGLE_SIDE, *NETWORK_SIDE]
+    now, changes = timezone.now(), []
+
+    def add(serial, field, old, new, old_person="", new_person=""):
+        changes.append(DeviceChange(serial=serial, at=now, field=field, old=(old or "")[:300], new=(new or "")[:300],
+                                    old_person=old_person or "", new_person=new_person or ""))
+
+    for old in Device.objects.values(*columns).iterator(chunk_size=2000):
+        serial = old["serial"]
+        new = devices.get(serial.upper()) or Device(serial=serial)
+        for side, flag in ((IIQ_SIDE, "in_iiq"), (GOOGLE_SIDE, "in_google")):
+            if old[flag] != getattr(new, flag):
+                add(serial, flag, "yes" if old[flag] else "", "yes" if getattr(new, flag) else "")
+            elif old[flag]:
+                for field in side:
+                    if field == "owner":
+                        if old["owner_id"] != new.owner_id:
+                            add(serial, "owner", names.get(old["owner_id"], old["owner_id"]),
+                                names.get(new.owner_id, new.owner_id), old["owner_id"], new.owner_id)
+                    elif old[field] != getattr(new, field):
+                        add(serial, field, old[field], getattr(new, field))
+        for field in NETWORK_SIDE:
+            if getattr(new, field) and old[field] != getattr(new, field):  # sightings are kept, so blank is no news
+                add(serial, field, old[field], getattr(new, field))
+    DeviceChange.objects.bulk_create(changes, batch_size=1000)
 
 
 def _major(version):

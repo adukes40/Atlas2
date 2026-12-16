@@ -216,7 +216,7 @@ def _nightly(macs):
     row = NightlySighting.objects.filter(mac__in=macs).order_by("-last_seen").first()
     if not row:
         return []
-    return [Sighting(source="Mist", place=row.place, ssid=row.ssid, last_seen=row.last_seen,
+    return [Sighting(source="Mist", place=row.place, access_point=row.access_point, ssid=row.ssid, last_seen=row.last_seen,
                      wireless=True, vlan=row.vlan, policy=row.policy)]
 
 

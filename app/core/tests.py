@@ -80,7 +80,7 @@ class ThemeTests(TestCase):
 
     def test_administrator_can_rename_and_retheme(self):
         response = self.client.post(
-            reverse("settings"), {"name": "Example District", "theme": "slate"}
+            reverse("settings"), {"name": "Example District", "theme": "slate", "history_days": "90"}
         )
         self.assertRedirects(response, reverse("settings"))
         page = self.client.get(reverse("device360"))
@@ -88,11 +88,12 @@ class ThemeTests(TestCase):
         self.assertNotContains(page, "core/themes/graphite.css")
         self.assertContains(page, "Example District")
         self.assertEqual(Organization.objects.count(), 1)
+        self.assertEqual(Organization.load().history_days, 90)
 
     def test_an_uploaded_theme_file_is_used_and_served(self):
         css = b"/* District Red: red sidebar */ :root { --bg: #fff; }"
         upload = SimpleUploadedFile("district.css", css, content_type="text/css")
-        response = self.client.post(reverse("settings"), {"name": "X", "theme": "graphite", "theme_file": upload})
+        response = self.client.post(reverse("settings"), {"name": "X", "theme": "graphite", "theme_file": upload, "history_days": "365"})
         self.assertRedirects(response, reverse("settings"))
         org = Organization.load()
         self.assertEqual(org.theme, "uploaded")
@@ -240,7 +241,7 @@ class WanIpTests(TestCase):
     def test_the_setting_is_saved_one_per_line_and_checked(self):
         admin = User.objects.create_superuser("boss", password="x")
         self.client.force_login(admin)
-        self.client.post(reverse("settings"), {"name": "Example Schools", "theme": "graphite",
+        self.client.post(reverse("settings"), {"name": "Example Schools", "theme": "graphite", "history_days": "365",
                                                "wan_ips": " 203.0.113.9 \n\n192.0.2.0/24"})
         self.assertEqual(Organization.load().wan_ips, "203.0.113.9\n192.0.2.0/24")
         bad = self.client.post(reverse("settings"), {"name": "Example Schools", "theme": "graphite", "wan_ips": "school wifi"})
