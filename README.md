@@ -4,9 +4,15 @@ Look up a device by asset tag or serial number and see, on one screen, who it
 belongs to, what state it is in, and where it was last seen. Atlas pulls from
 Incident IQ, Google Workspace, Mist and Meraki.
 
-Working today: sign-in, themes, and Incident IQ. A lookup shows the device,
-who it is assigned to, any balance owed, and open tickets. Google Workspace,
-Mist and Meraki come next.
+- **Device 360**: the device, who has it, any balance owed, open tickets,
+  where it was last seen on the network, and its history of changes.
+- **One search box**: tag, serial, name, email, username, MAC or IP.
+- **Person 360**: a person's devices, Chromebook sign-ins, tickets, classes
+  and fees.
+- **Reports** and network gear from a scheduled nightly copy.
+- ClassLink sign-in, HTTPS, and your district's own theme.
+
+See [CHANGELOG.md](CHANGELOG.md) for what is new in each version.
 
 ## Install
 
@@ -157,10 +163,7 @@ switch between Light, Dark and Auto for themselves. A theme is one CSS file in
 An administrator can also upload a district's own theme file in
 Settings → Organization; it is kept in the database, not in the repo.
 
-## Not done yet
+## Keep safe
 
 - Keep a copy of `.env` somewhere safe. It holds `ATLAS_ENCRYPTION_KEY`; without
   it the saved API tokens cannot be read and have to be entered again.
-- Atlas is served over plain HTTP. Put it behind HTTPS before it is used
-  outside a trusted network, because sign-in passwords travel unencrypted.
-- Further users are created with `createsuperuser` until the Users screen exists.
