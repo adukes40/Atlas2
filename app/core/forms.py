@@ -19,16 +19,18 @@ class OrganizationForm(forms.ModelForm):
                   "Uploading one switches Atlas to it. It replaces any file uploaded before.",
     )
 
-    field_order = ["name", "theme", "theme_file", "wan_ips"]
+    field_order = ["name", "theme", "theme_file", "wan_ips", "history_days"]
 
     class Meta:
         model = Organization
-        fields = ["name", "theme", "wan_ips"]
-        labels = {"name": "Organization name", "theme": "Theme", "wan_ips": "WAN IP"}
+        fields = ["name", "theme", "wan_ips", "history_days"]
+        labels = {"name": "Organization name", "theme": "Theme", "wan_ips": "WAN IP", "history_days": "Keep device history (days)"}
         help_texts = {
             "wan_ips": "The public addresses your schools reach the internet from, one per line. A device whose "
                        "WAN IP equals or starts with one of these is on your network; anything else is off it. "
                        "For example 203.0.113.9, or 198.51.100 for every address starting with it, or 192.0.2.0/24.",
+            "history_days": "Each sync records what changed on every device (owner, status, OU, last user, school, "
+                            "access point). Changes older than this are removed. 0 keeps them all.",
         }
         widgets = {"wan_ips": forms.Textarea(attrs={"rows": 4, "spellcheck": "false"})}
 

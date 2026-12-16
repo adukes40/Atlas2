@@ -113,6 +113,7 @@ class Device(models.Model):
     # Mist
     last_on_network = models.DateTimeField(null=True, blank=True)
     network_place = models.CharField(max_length=200, blank=True)
+    access_point = models.CharField(max_length=200, blank=True)
     ssid = models.CharField(max_length=100, blank=True)
     network_policy = models.CharField(max_length=200, blank=True)
     vlan = models.CharField(max_length=20, blank=True)
@@ -133,11 +134,64 @@ class Sighting(models.Model):
     mac = models.CharField(max_length=12, primary_key=True)
     last_seen = models.DateTimeField()
     place = models.CharField(max_length=200, blank=True)
+    access_point = models.CharField(max_length=200, blank=True)
     ssid = models.CharField(max_length=100, blank=True)
     policy = models.CharField(max_length=200, blank=True)
     vlan = models.CharField(max_length=20, blank=True)
 
 
+class DeviceChange(models.Model):
+    """One thing about a device that changed between two syncs. Kept for
+    Organization.history_days; history starts with the first sync that has it."""
+
+    FIELDS = {  # tracked Device field: how it reads on the timeline
+        "in_iiq": "In Incident IQ",
+        "owner": "Assigned to",
+        "iiq_status": "Incident IQ status",
+        "iiq_location": "Incident IQ location",
+        "in_google": "In Google",
+        "google_status": "Google status",
+        "org_unit": "OU",
+        "recent_user": "Last Google user",
+        "network_place": "School on Wi-Fi",
+        "access_point": "Access point",
+    }
+
+    serial = models.CharField(max_length=100, db_index=True)
+    at = models.DateTimeField(db_index=True)
+    field = models.CharField(max_length=20)
+    old = models.CharField(max_length=300, blank=True)
+    new = models.CharField(max_length=300, blank=True)
+    # For "owner": the Incident IQ user IDs, so a person's own history can be found.
+    old_person = models.CharField(max_length=64, blank=True, db_index=True)
+    new_person = models.CharField(max_length=64, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ["-at", "id"]
+
+    GROUPS = {  # filter chip on Device 360: its fields
+        "Assigned to": ("owner",),
+        "Status": ("iiq_status", "google_status", "in_iiq", "in_google"),
+        "OU": ("org_unit",),
+        "Last user": ("recent_user",),
+        "Location": ("iiq_location", "network_place", "access_point"),
+    }
+    SOURCES = {"owner": "Incident IQ", "iiq_status": "Incident IQ", "iiq_location": "Incident IQ", "in_iiq": "Incident IQ",
+               "in_google": "Google", "google_status": "Google", "org_unit": "Google", "recent_user": "Google",
+               "network_place": "Mist", "access_point": "Mist"}
+
+    @property
+    def label(self):
+        return self.FIELDS.get(self.field, self.field)
+
+    @property
+    def source(self):
+        return self.SOURCES.get(self.field, "")
+
+    @property
+    def joined(self):
+        """For in_iiq / in_google: True when added, False when removed, None for other fields."""
+        return bool(self.new) if self.field in ("in_iiq", "in_google") else None
 class SignIn(models.Model):
     """Who Google said last used a Chromebook, kept night after night. The nightly
     copy only holds today's most recent user; this keeps the earlier ones."""

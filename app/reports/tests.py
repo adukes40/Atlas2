@@ -36,7 +36,7 @@ from integrations.testing import (
 from . import catalog
 from .catalog import BY_SLUG, DEVICE_FIELDS, REPORTS, parse_filter
 from .management.commands.run_sync_schedule import due_schedules, queue_due
-from .models import DailyCount, Device, NetDevice, Person, Psk, SavedReport, Sighting, SwitchPort, SyncRun, SyncSchedule, Wlan
+from .models import DailyCount, Device, DeviceChange, NetDevice, Person, Psk, SavedReport, Sighting, SwitchPort, SyncRun, SyncSchedule, Wlan
 from . import sync as sync_module
 from .sync import _pages, cancel, execute, request_sync, run_pending
 
@@ -300,6 +300,46 @@ class SyncTests(TestCase):
         self.assertEqual(list(run.results), ["Google"])  # Incident IQ never started
         self.assertEqual(list(Device.objects.values_list("serial", flat=True)), ["KEEP1"])
         self.assertEqual(run.progress, {})
+
+    def test_history_records_what_changed_and_nothing_else(self):
+        sync()
+        self.assertFalse(DeviceChange.objects.exists())  # the first copy has nothing to compare with
+        sync()
+        self.assertFalse(DeviceChange.objects.exists())  # same answers, no news
+        moved = dict(IIQ_ROUTES, **{"/assets": page(
+            asset(Owner={"UserId": "u-3", "FullName": "Person u-3"}, Status={"Name": "Lost"}),
+            asset(AssetId="a-2", AssetTag="CB-2", SerialNumber="NOGOOGLE1", Owner={"UserId": "u-2"}, Status={"Name": "Lost"}),
+        )})
+        sync(moved, google=google_page(chromebook(lastSync=OLD, orgUnitPath="/Lost", recentUsers=[{"email": "friend@students.example"}])))
+        found = {(c.serial, c.field): (c.old, c.new) for c in DeviceChange.objects.all()}
+        self.assertEqual(found, {
+            ("7XK2RT3", "owner"): ("Person u-1", "Person u-3"),
+            ("7XK2RT3", "iiq_status"): ("In Service", "Lost"),
+            ("7XK2RT3", "org_unit"): ("/Students/North Middle", "/Lost"),
+            ("ONLYGOOGLE", "in_google"): ("yes", ""),
+        })
+        owner = DeviceChange.objects.get(field="owner")
+        self.assertEqual((owner.old_person, owner.new_person, owner.label), ("u-1", "u-3", "Assigned to"))
+
+    def test_partial_failed_and_cancelled_syncs_record_no_false_changes(self):
+        sync()
+        for systems in ("Google", "Incident IQ", "Mist", "Meraki"):
+            with incident_iq(IIQ_ROUTES, others=others()):
+                execute(SyncRun.objects.create(systems=systems))
+        sync(google=FakeResponse(status=403))
+        sync(mist=FakeResponse(status=401))
+        with mock.patch.object(sync_module, "_incidentiq", side_effect=sync_module.Cancelled("tech")):
+            sync()
+        self.assertFalse(DeviceChange.objects.exists())
+
+    def test_history_older_than_the_setting_is_dropped(self):
+        from core.models import Organization
+        Organization.objects.update_or_create(pk=1, defaults={"history_days": 30})
+        old = DeviceChange.objects.create(serial="X", at=timezone.now() - timedelta(days=31), field="org_unit")
+        recent = DeviceChange.objects.create(serial="X", at=timezone.now() - timedelta(days=29), field="org_unit")
+        sync()
+        self.assertEqual(list(DeviceChange.objects.values_list("pk", flat=True)), [recent.pk])
+        self.assertNotEqual(old.pk, recent.pk)
 
     def test_progress_shows_the_running_step(self):
         run = SyncRun.objects.create(state=SyncRun.RUNNING, results={"Google": {"ok": True, "detail": "2 Chromebooks"}},

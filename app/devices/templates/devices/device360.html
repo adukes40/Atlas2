@@ -166,6 +166,32 @@
   </section>
 </div>
 
+{% with h=history %}
+<section class="card history" id="history" aria-label="History">
+  <div class="card-head"><h2>History</h2><span class="src">{% if h.since %}Since {{ h.since|date:"M j" }} · {% endif %}{% if h.keep_days %}kept {{ h.keep_days }} days{% else %}kept for good{% endif %}</span></div>
+  {% if h.total %}
+  <nav class="chips" aria-label="Show only">
+    <a class="chip{% if not h.group %} on{% endif %}" href="?q={{ query|urlencode }}#history">All {{ h.total }}</a>
+    {% for name, count in h.counts.items %}{% if count %}<a class="chip{% if h.group == name %} on{% endif %}" href="?q={{ query|urlencode }}&amp;history={{ name|urlencode }}#history">{{ name }} {{ count }}</a>{% endif %}{% endfor %}
+  </nav>
+  <ol class="tl">
+    {% for day, changes in h.days %}
+    <li class="day"><div class="date">{{ day|date:"M j" }}{% if day.year != h.this_year %}<small>{{ day.year }}</small>{% endif %}</div><div>
+      {% for c in changes %}
+      <div class="ev"><b>{{ c.label }}</b>
+        {% if c.joined is None %}<span>{% if c.old %}<s>{{ c.old }}</s> <span class="muted">→</span> {% endif %}<strong>{{ c.new|default:"Nobody" }}</strong></span>
+        {% elif c.joined %}<strong>Added to {{ c.source }}</strong>{% else %}<strong>Removed from {{ c.source }}</strong>{% endif %}
+        <span class="src">{{ c.source }}</span></div>
+      {% endfor %}
+    </div></li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No changes recorded yet. Each sync records what changed: who it is assigned to, status, OU, last Google user, school and access point.</p>
+  {% endif %}
+</section>
+{% endwith %}
+
 {% if device.fees.owed or device.open_tickets or result.switch_sighting or seen.wireless %}
 <div class="grid">
   {% if result.switch_sighting or seen.wireless %}

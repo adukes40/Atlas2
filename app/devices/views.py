@@ -3,10 +3,14 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import tabs
 from core.models import Organization
+
+from reports.models import DeviceChange
+from reports.sync import sync_zone
 
 from .models import LookupLog
 from .person import person360 as build_person
@@ -55,11 +59,32 @@ def device360(request):
         if device:
             tabs.open_tab(request.session, device.key, device.label)
         context.update(result=result, device=device, current_key=device.key if device else "")
+        if device:
+            context["history"] = _history(device.serial, request.GET.get("history", ""))
         if result.chromebook:
             context["wan_on_network"] = Organization.load().on_network(result.chromebook.wan_ip)
 
     context["open_lookups"] = tabs.opened(request.session)
     return render(request, "devices/device360.html", context)
+
+
+HISTORY_ROWS = 300  # shortcut: newest 300 changes only; add paging if a device ever needs more
+
+
+def _history(serial, group):
+    """The device's recorded changes, newest first, grouped by day, with a count per filter chip."""
+    changes = list(DeviceChange.objects.filter(serial=serial)[:HISTORY_ROWS])
+    counts = {name: sum(c.field in fields for c in changes) for name, fields in DeviceChange.GROUPS.items()}
+    shown = [c for c in changes if c.field in DeviceChange.GROUPS.get(group, (c.field,))]
+    days, zone = [], sync_zone()
+    for change in shown:
+        day = change.at.astimezone(zone).date()
+        if not days or days[-1][0] != day:
+            days.append((day, []))
+        days[-1][1].append(change)
+    return {"days": days, "total": len(changes), "counts": counts, "group": group if group in counts else "",
+            "since": changes[-1].at if changes else None, "keep_days": Organization.load().history_days,
+            "this_year": timezone.localdate(timezone=zone).year}
 
 
 @require_POST
