@@ -10,7 +10,7 @@ from core.models import Organization
 
 from .models import LookupLog
 from .person import person360 as build_person
-from .search import search
+from .search import find_devices, find_people, search
 from .service import FOUND, NOT_FOUND, LookupResult, lookup
 
 
@@ -82,3 +82,11 @@ def person360(request, user_id):
     context = {"section": "device360", "query": "", "result": result, "person": result.person,
                "open_lookups": tabs.opened(request.session)}
     return render(request, "devices/person360.html", context)
+
+
+@login_required
+def suggest(request):
+    """The menu under the search box as someone types: a few people and devices."""
+    query = request.GET.get("q", "").strip()[:100]
+    return render(request, "devices/suggest.html",
+                  {"query": query, "people": find_people(query, limit=5), "hits": find_devices(query, limit=5)})

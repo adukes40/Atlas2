@@ -45,10 +45,10 @@
 
   <div class="work">
     <header class="topbar">
-      <form class="lookup" role="search" method="get" action="{% url 'device360' %}">
+      <form class="lookup" role="search" method="get" action="{% url 'device360' %}" data-suggest="{% url 'suggest' %}">
         <div>
           <label for="q">Search devices and people: tag, serial, name, email, MAC or IP</label>
-          <input id="q" name="q" type="text" value="{{ query|default:'' }}" autocomplete="off" spellcheck="false" placeholder="Type or scan, then press Enter"{% if section == 'device360' %} autofocus{% endif %}>
+          <input id="q" name="q" type="text" role="combobox" aria-autocomplete="list" value="{{ query|default:'' }}" autocomplete="off" spellcheck="false" placeholder="Type or scan, then press Enter"{% if section == 'device360' %} autofocus{% endif %}>
         </div>
         <button class="btn" type="submit">Look up</button>
       </form>

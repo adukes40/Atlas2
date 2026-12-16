@@ -583,3 +583,11 @@ class SearchTests(TestCase):
         page = self.get("GONLY99")
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "1 match for")
+
+    def test_the_menu_under_the_box_lists_a_few_of_each(self):
+        page = self.client.get(reverse("suggest"), {"q": "jordan"})
+        self.assertContains(page, "Ava Jordan")
+        self.assertContains(page, "Assigned to Jordan Sample")
+        self.assertContains(page, "See all matches")
+        self.assertEqual(self.client.get(reverse("suggest"), {"q": "zz-nothing"}).content.strip(), b"")
+        self.assertEqual(LookupLog.objects.count(), 0)  # typing is not a lookup

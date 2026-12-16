@@ -46,3 +46,53 @@
   }
   setTimeout(poll, 3000);
 })();
+
+// The search box: a menu of people and devices from the nightly copy as
+// someone types. Nothing is picked until an arrow key is pressed, so a scanned
+// tag followed by Enter still looks up exactly what was scanned.
+(function () {
+  var input = document.getElementById("q");
+  var form = input && input.form;
+  if (!form || !form.dataset.suggest) return;
+  var timer, asked = "";
+  input.setAttribute("aria-controls", "q-menu");
+  input.setAttribute("aria-expanded", "false");
+  function menu() { return document.getElementById("q-menu"); }
+  function close() { var m = menu(); if (m) m.remove(); input.setAttribute("aria-expanded", "false"); }
+  function ask() {
+    var q = input.value.trim();
+    if (q.length < 2) return close();
+    asked = q;
+    fetch(form.dataset.suggest + "?q=" + encodeURIComponent(q), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (html) {
+        if (q !== asked || q !== input.value.trim()) return;  // an older answer
+        close();
+        if (!html.trim()) return;
+        input.insertAdjacentHTML("afterend", html.trim());
+        input.setAttribute("aria-expanded", "true");
+      })
+      .catch(close);
+  }
+  input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(ask, 150); });
+  input.addEventListener("keydown", function (event) {
+    var m = menu();
+    if (!m) return;
+    var options = Array.prototype.slice.call(m.querySelectorAll("[role=option]"));
+    var at = options.findIndex(function (o) { return o.classList.contains("on"); });
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (at >= 0) options[at].classList.remove("on");
+      at = event.key === "ArrowDown" ? Math.min(at + 1, options.length - 1) : Math.max(at - 1, -1);
+      if (at >= 0) { options[at].classList.add("on"); input.setAttribute("aria-activedescendant", options[at].id = "q-opt-" + at); }
+      else input.removeAttribute("aria-activedescendant");
+    } else if (event.key === "Enter" && at >= 0) {
+      event.preventDefault();
+      location.href = options[at].href;
+    } else if (event.key === "Escape") {
+      close();
+    }
+  });
+  document.addEventListener("click", function (event) { if (!form.contains(event.target)) close(); });
+  form.addEventListener("submit", close);
+})();

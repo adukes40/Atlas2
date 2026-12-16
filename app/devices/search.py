@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from django.db.models import Q
 
-from integrations.network import mac_plain
+from integrations.network import ago, mac_plain
 from reports.models import Device, Person
 
 LIMIT = 50
@@ -19,6 +19,10 @@ IP = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 class Hit:
     device: Device
     matched: str  # why it matched, for a person
+
+    @property
+    def seen(self):
+        return ago(self.device.last_seen_anywhere)
 
 
 def _mac_digits(query):

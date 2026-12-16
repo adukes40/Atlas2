@@ -244,7 +244,7 @@
       <td class="mono">{{ d.serial }}</td><td>{% firstof d.model d.google_model "—" %}</td>
       <td>{% if d.owner %}{{ d.owner.name|default:d.owner.email }}{% elif not d.in_iiq %}Not in Incident IQ{% else %}—{% endif %}</td>
       <td>{% firstof d.iiq_status d.google_status "—" %}</td>
-      <td>{% if d.last_seen_anywhere %}{{ d.last_seen_anywhere|timesince }} ago{% else %}—{% endif %}</td>
+      <td>{{ hit.seen|default:"—" }}</td>
       <td class="muted">{{ hit.matched }}</td>
     </tr>{% endwith %}{% endfor %}</tbody>
   </table></div>
