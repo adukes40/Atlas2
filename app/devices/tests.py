@@ -1,6 +1,8 @@
 import json
 
 import requests
+from datetime import datetime, timedelta, timezone as dt_timezone
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from core.models import Organization
 from django.test import TestCase, override_settings
@@ -159,7 +161,7 @@ class LookupTests(TestCase):
 
     def test_not_found(self):
         page, _ = self.look_up("999999")
-        self.assertContains(page, "Incident IQ has no device with that asset tag or serial number.")
+        self.assertContains(page, "Nothing in Incident IQ or last night's copy matches")
         entry = LookupLog.objects.get()
         self.assertEqual((entry.query, entry.found, entry.user), ("999999", False, self.tech))
         self.assertNotContains(page, "Open lookups")
@@ -466,3 +468,118 @@ class GoogleAndNetworkTests(TestCase):
         page = self.look_up(dict(STANDARD_OTHERS, **{f"{MERAKI_API}/organizations/{MERAKI_ORG}/clients/search": FakeResponse(status=401)}))
         self.assertContains(page, "Meraki: Meraki rejected the API key")
         self.assertEqual(MerakiConfig.load().state, "Error")
+
+
+@override_settings(ATLAS_ENCRYPTION_KEY=TEST_KEY)
+class PersonTests(TestCase):
+    """Person 360, from the calls Incident IQ's own user page makes. Made-up people."""
+
+    def setUp(self):
+        from reports.models import Device as CopiedDevice, Person as CopiedPerson, SignIn
+
+        self.client.force_login(User.objects.create_user("tech"))
+        config = IncidentIQConfig.load()
+        config.base_url = BASE
+        config.set_token(TOKEN)
+        config.save()
+        CopiedPerson.objects.create(user_id="u-1", name="Jordan Sample", email="jsample@students.example",
+                                    school_id="204817", role="Student", active=True)
+        CopiedPerson.objects.create(user_id="u-9", name="Jamie Park", email="jpark@students.example", role="Student")
+        CopiedDevice.objects.create(serial="OTHER1", asset_tag="103991", in_iiq=True, owner_id="u-9",
+                                    model="Dell Chromebook 3110", recent_user="jsample@students.example",
+                                    last_sync=timezone.now() - timedelta(days=5))
+        SignIn.objects.create(email="jsample@students.example", serial="OTHER1", last_seen=timezone.now() - timedelta(days=5))
+        SignIn.objects.create(email="jsample@students.example", serial="OLD1", last_seen=datetime(2026, 1, 9, tzinfo=dt_timezone.utc))
+
+    def routes(self):
+        google = json.dumps([{"LastLoginDate": "2026-11-18", "OrgUnitPath": "/Students/North"}])
+        return {
+            **STANDARD,
+            "/users/u-1": FakeResponse(data={"Item": {
+                "UserId": "u-1", "FullName": "Jordan Sample", "Email": "jsample@students.example", "RoleName": "Student",
+                "Grade": "7", "Homeroom": "B214", "SchoolIdNumber": "204817", "IsActive": True,
+                "CustomFieldValues": [{"Value": google}]}}),
+            "/assets/for/u-1": items(asset()),
+            "/users/u-1/device-history": items(
+                {"AssetId": "a-1", "AssetTag": "104482", "SerialNumber": "7XK2RT3", "ModelName": "Dell Chromebook 3110",
+                 "AssignedDateUtc": "2026-08-21T12:00:00Z", "IsAssetDeleted": False},
+                {"AssetId": "a-old", "AssetTag": "98213", "SerialNumber": "OLD1", "ModelName": "Lenovo 100e",
+                 "AssignedDateUtc": "2025-09-02T12:00:00Z", "IsAssetDeleted": False}),
+            "/analytics/requestor/u-1/summary-stats": FakeResponse(data={"Item": {"OpenTickets": 1, "TotalTickets": 6}}),
+            "/sis/classes/for/user/u-1": items({"Name": "Math 7", "CourseName": "Math 7", "LocationName": "North Middle School", "IsActive": True}),
+        }
+
+    def test_a_person_page_gathers_devices_tickets_and_classes(self):
+        config = GoogleConfig.load()
+        config.admin_email = GOOGLE_ADMIN
+        config.set_token(GOOGLE_KEY)
+        config.save()
+        with incident_iq(self.routes()):
+            page = self.client.get(reverse("person360", args=["u-1"]))
+        for expected in ("Jordan Sample", "Homeroom B214", "/Students/North", "Nov 18, 2026", "Theirs", "Jamie Park&#x27;s",
+                         "Was theirs", "Signed in to 103991 on ", "Jan 9, 2026", "6 all time", "Cracked screen", "Math 7"):
+            self.assertContains(page, expected)
+
+    def test_without_google_the_sign_in_cell_is_left_out(self):
+        with incident_iq(self.routes()):
+            page = self.client.get(reverse("person360", args=["u-1"]))
+        self.assertContains(page, "Jordan Sample")
+        self.assertNotContains(page, "Signed in to</small>")
+
+    def test_a_part_that_fails_is_noted_and_the_rest_still_shows(self):
+        routes = self.routes()
+        routes["/sis/classes/for/user/u-1"] = FakeResponse(status=403)
+        with incident_iq(routes):
+            page = self.client.get(reverse("person360", args=["u-1"]))
+        self.assertContains(page, "Jordan Sample")
+        self.assertContains(page, "Incident IQ did not answer for: classes.")
+
+
+@override_settings(ATLAS_ENCRYPTION_KEY=TEST_KEY)
+class SearchTests(TestCase):
+    """The one box: whatever a technician has, from the nightly copy."""
+
+    def setUp(self):
+        from reports.models import Device as CopiedDevice, Person as CopiedPerson
+
+        self.client.force_login(User.objects.create_user("tech"))
+        config = IncidentIQConfig.load()
+        config.base_url = BASE
+        config.set_token(TOKEN)
+        config.save()
+        CopiedPerson.objects.create(user_id="u-1", name="Jordan Sample", email="jsample@students.example", school_id="204817")
+        CopiedPerson.objects.create(user_id="u-2", name="Ava Jordan", email="ajordan@students.example")
+        CopiedDevice.objects.create(serial="7XK2RT3", asset_tag="104482", in_iiq=True, owner_id="u-1",
+                                    macs="a1b2c3d4e5f6", lan_ip="10.20.30.40")
+        CopiedDevice.objects.create(serial="GONLY99", in_google=True, google_model="Acer 511",
+                                    recent_user="pat@students.example")
+
+    def get(self, query):
+        with incident_iq(STANDARD):
+            return self.client.get(reverse("device360"), {"q": query})
+
+    def assertOpens(self, query, url):
+        self.assertRedirects(self.get(query), url, fetch_redirect_response=False)
+
+    def test_one_match_opens_it(self):
+        device = f"{reverse('device360')}?q=104482"
+        self.assertOpens("204817", reverse("person360", args=["u-1"]))
+        self.assertOpens("jsample@students.example", reverse("person360", args=["u-1"]))
+        self.assertOpens("A1:B2:C3:D4:E5:F6", device)
+        self.assertOpens("a1-b2-c3", device)  # part of a MAC
+        self.assertOpens("10.20.30.40", device)
+        self.assertOpens("0448", device)  # part of a tag
+        self.assertOpens("pat@students", f"{reverse('device360')}?q=GONLY99")  # Google only, by its last sign-in
+
+    def test_many_matches_list_people_and_devices(self):
+        page = self.get("jordan")
+        self.assertContains(page, "3 matches for")
+        self.assertContains(page, "Ava Jordan")
+        self.assertContains(page, "Assigned to Jordan Sample")
+        self.assertEqual(LookupLog.objects.get().found, True)
+
+    def test_a_device_google_lost_does_not_loop(self):
+        GoogleConfig.objects.all().delete()
+        page = self.get("GONLY99")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "1 match for")
