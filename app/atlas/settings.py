@@ -115,10 +115,11 @@ LOGIN_REDIRECT_URL = "device360"
 LOGOUT_REDIRECT_URL = "login"
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
-# Sync schedules (Settings) run in this time zone. ATLAS_SYNC_HOUR only sets
-# the first schedule, the first time Atlas starts with schedules.
+# Every time on screen and in CSVs, and the sync schedules, use this time zone.
+# The database still stores UTC. ATLAS_SYNC_HOUR only sets the first schedule,
+# the first time Atlas starts with schedules.
 ATLAS_TIME_ZONE = os.environ.get("ATLAS_TIME_ZONE", "America/New_York")
+TIME_ZONE = ATLAS_TIME_ZONE
 ATLAS_SYNC_HOUR = int(os.environ.get("ATLAS_SYNC_HOUR", "2"))
 USE_I18N = False
 USE_TZ = True

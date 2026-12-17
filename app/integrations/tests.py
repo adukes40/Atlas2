@@ -187,6 +187,16 @@ class SettingsPageTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 302)
 
+    def test_times_show_in_the_atlas_time_zone(self):
+        import datetime as dt
+
+        config = IncidentIQConfig.load()
+        config.last_checked_at = dt.datetime(2026, 1, 15, 17, 5, tzinfo=dt.UTC)
+        config.save()
+        page = self.client.get(self.url)
+        self.assertContains(page, "Jan 15, 2026, 12:05 PM")  # America/New_York, the default
+        self.assertNotContains(page, "UTC")
+
     def test_save_and_test_connects(self):
         with incident_iq(STANDARD):
             page = self.save(token=TOKEN)

@@ -4,6 +4,19 @@ The version number is shown on the System page. To update, run
 `git pull && sudo ./install.sh` in `/opt/atlas`; database changes are applied
 automatically.
 
+## 0.5.1
+
+### Times show in your time zone
+
+Every time Atlas shows (Device 360's last seen and last sync, the connection
+pages, Person 360, device history, the System page) is now in the time zone
+set by `ATLAS_TIME_ZONE` in `.env`, the same one the sync schedules use. It
+defaults to `America/New_York`, so Eastern with daylight saving. Before, some
+of these were shown in UTC. Reports and CSV downloads already used it.
+
+Dates that come from Incident IQ with no time (such as Google's last sign-in
+date) now show as that day instead of sometimes the day before.
+
 ## 0.5.0
 
 Two new parts in this release.

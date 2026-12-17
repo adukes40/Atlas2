@@ -388,6 +388,8 @@ def _moment(value):
         when = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (AttributeError, ValueError):
         return None
+    if len(value) == 10:  # a bare date stays that day on screen, not the evening before
+        return timezone.make_aware(when)
     return when if when.tzinfo else when.replace(tzinfo=dt_timezone.utc)
 
 

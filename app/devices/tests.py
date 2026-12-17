@@ -511,7 +511,7 @@ class PersonTests(TestCase):
                                     model="Dell Chromebook 3110", recent_user="jsample@students.example",
                                     last_sync=timezone.now() - timedelta(days=5))
         SignIn.objects.create(email="jsample@students.example", serial="OTHER1", last_seen=timezone.now() - timedelta(days=5))
-        SignIn.objects.create(email="jsample@students.example", serial="OLD1", last_seen=datetime(2026, 1, 9, tzinfo=dt_timezone.utc))
+        SignIn.objects.create(email="jsample@students.example", serial="OLD1", last_seen=datetime(2026, 1, 9, 15, tzinfo=dt_timezone.utc))
 
     def routes(self):
         google = json.dumps([{"LastLoginDate": "2026-11-18", "OrgUnitPath": "/Students/North"}])

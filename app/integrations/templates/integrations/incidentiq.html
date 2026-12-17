@@ -41,8 +41,8 @@
     <div class="card-head"><h2>Status</h2></div>
     <dl>
       <div class="kv"><dt>State</dt><dd>{{ config.state }}</dd></div>
-      <div class="kv"><dt>Last checked</dt><dd>{% if config.last_checked_at %}{{ config.last_checked_at|date:"M j, Y, g:i A" }} UTC{% else %}Never{% endif %}</dd></div>
-      <div class="kv"><dt>Last worked</dt><dd>{% if config.last_ok_at %}{{ config.last_ok_at|date:"M j, Y, g:i A" }} UTC{% else %}Never{% endif %}</dd></div>
+      <div class="kv"><dt>Last checked</dt><dd>{% if config.last_checked_at %}{{ config.last_checked_at|date:"M j, Y, g:i A" }}{% else %}Never{% endif %}</dd></div>
+      <div class="kv"><dt>Last worked</dt><dd>{% if config.last_ok_at %}{{ config.last_ok_at|date:"M j, Y, g:i A" }}{% else %}Never{% endif %}</dd></div>
       {% if config.last_error %}<div class="kv"><dt>Last problem</dt><dd class="warn">{{ config.last_error }}</dd></div>{% endif %}
     </dl>
     <p class="hint">Atlas only reads from Incident IQ. The token is stored encrypted and is never shown again.</p>

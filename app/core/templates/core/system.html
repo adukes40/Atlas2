@@ -10,7 +10,7 @@
     <div class="kv"><dt>Database</dt><dd>{% if database_ok %}<span class="chip ok">Connected</span>{% else %}<span class="chip warn">Not reachable</span>{% endif %}</dd></div>
     <div class="kv"><dt>Database type</dt><dd>{{ database_vendor }}</dd></div>
     <div class="kv"><dt>Django version</dt><dd class="mono">{{ django_version }}</dd></div>
-    <div class="kv"><dt>Server time (UTC)</dt><dd>{{ now|date:"M j, Y, g:i A" }}</dd></div>
+    <div class="kv"><dt>Server time ({{ sync_tz }})</dt><dd>{{ now|date:"M j, Y, g:i A" }}</dd></div>
   </dl>
 </section>
 <section class="card narrow">
