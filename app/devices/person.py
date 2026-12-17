@@ -5,6 +5,8 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from django.utils.timezone import make_aware
+
 from integrations.incidentiq.client import IncidentIQError
 from integrations.incidentiq.normalize import normalize_asset, normalize_ticket, normalize_user, normalize_user_fees
 from integrations.models import GoogleConfig, IncidentIQConfig
@@ -17,6 +19,8 @@ def _when(value):
         when = datetime.fromisoformat(text)
     except ValueError:
         return None
+    if len(text) == 10:  # a bare date stays that day on screen, not the evening before
+        return make_aware(when)
     return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
