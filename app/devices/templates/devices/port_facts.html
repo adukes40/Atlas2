@@ -1,0 +1,4 @@
+{% if conn.mode or conn.vlan %}<dt>Mode</dt><dd>{{ conn.mode }}{% if conn.vlan %}, {% if conn.mode == "Trunk" %}native {% else %}VLAN {% endif %}{{ conn.vlan }}{% endif %}</dd>{% endif %}
+{% if conn.allowed_vlans %}<dt>Allows</dt><dd>{{ conn.allowed_vlans }}</dd>{% endif %}
+{% if conn.voice_vlan %}<dt>Voice</dt><dd>VLAN {{ conn.voice_vlan }}</dd>{% endif %}
+{% if conn.poe %}<dt>PoE</dt><dd>On</dd>{% endif %}

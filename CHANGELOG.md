@@ -4,6 +4,24 @@ The version number is shown on the System page. To update, run
 `git pull && sudo ./install.sh` in `/opt/atlas`; database changes are applied
 automatically.
 
+## 0.6.0
+
+### A new layout for Device 360
+
+The page now opens with one picture: the person, the device, the access point
+and the switch port, joined by a line.
+
+- The line turns amber and dashed where something needs a look, such as
+  someone else signing in last or an access point that is offline. It is grey
+  when Atlas does not know, or last saw the device more than a week ago.
+- A wired device skips the access point and goes straight to its switch port.
+- Fees and open tickets moved from the bottom of the page to just under the
+  picture, with recent sign-ins below them and History alongside.
+- Each fact shows once. The last access point used to appear up to four times.
+- Labels sit next to their values.
+
+A long History scrolls inside its own card.
+
 ## 0.5.1
 
 ### Times show in your time zone

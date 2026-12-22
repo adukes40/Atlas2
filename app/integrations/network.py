@@ -23,7 +23,7 @@ class Sighting:
     vlan: str = ""
     policy: str = ""  # Mist: the PSK or policy name the device joined with
     ap_mac: str = ""  # the access point it was last on, to find its name in the nightly gear copy
-    # Meraki only: the switch and port it was last seen through, for the Connection card
+    # Meraki only: the switch and port it was last seen through, for the switch port step
     switch_mac: str = ""
     switch_port: str = ""
     network_id: str = ""

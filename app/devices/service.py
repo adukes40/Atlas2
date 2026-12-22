@@ -2,7 +2,7 @@
 never talk to an outside system themselves."""
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
 
 from integrations.errors import IntegrationError
@@ -83,9 +83,22 @@ class LookupResult:
         return any(part.state != NOT_CONNECTED for part in self.network)
 
     @property
+    def seen_lately(self):
+        """Seen within the week that Mist's live search covers."""
+        seen = self.sighting
+        return bool(seen and seen.last_seen and datetime.now(timezone.utc) - seen.last_seen < timedelta(days=7))
+
+    @property
+    def wrong_user(self):
+        """Google's last sign-in was not the person Incident IQ assigns it to."""
+        email = self.device.owner.email if self.device and self.device.owner else ""
+        users = self.chromebook.recent_users if self.chromebook else []
+        return bool(email and users and users[0].lower() != email.lower())
+
+    @property
     def conflicts(self):
-        """Where Incident IQ and Google disagree, as sentences for a person.
-        The same checks the original ATLAS ran, plus the asset ID in Google."""
+        """Where Incident IQ and Google disagree about the device itself, as
+        sentences for a person. A different user is `wrong_user`."""
         device, book, found = self.device, self.chromebook, []
         if not device:
             return found
@@ -97,11 +110,6 @@ class LookupResult:
             return found
         if book.asset_id and device.asset_tag and book.asset_id != device.asset_tag:
             found.append(f"Google has asset ID {book.asset_id}, but Incident IQ has asset tag {device.asset_tag}.")
-        email = (device.owner.email if device.owner else "").lower()
-        if email and book.recent_users and book.recent_users[0].lower() != email:
-            found.append(
-                f"Incident IQ assigns it to {email}, but the last sign-in Google saw was {book.recent_users[0]}."
-            )
         return found
 
 
