@@ -80,7 +80,7 @@ class LookupTests(TestCase):
             "2026-10-01",
         ]:
             self.assertContains(page, expected)
-        self.assertContains(page, 'class="cell at"', count=2)
+        self.assertContains(page, '<h2 class="warn">', count=2)
         self.assertNotContains(page, "Old ticket")
         self.assertNotContains(page, "Someone else&#x27;s")
 
@@ -115,7 +115,6 @@ class LookupTests(TestCase):
         page, _ = self.look_up("104482", routes)
         self.assertContains(page, "$55.00")
         self.assertContains(page, "Owed by Jordan Sample")
-        self.assertContains(page, "Fees owed by Jordan Sample")
         self.assertContains(page, "Screen")
         self.assertNotContains(page, "$25.00")
 
@@ -151,7 +150,7 @@ class LookupTests(TestCase):
         routes = dict(STANDARD)
         routes["/assets/assettag/104482"] = items(asset(OpenTickets=0))
         page, fake = self.look_up("104482", routes)
-        self.assertContains(page, "<b>1 open</b>")
+        self.assertContains(page, "1 open ticket</h2>")
         self.assertContains(page, "Cracked screen")
         body = [kw["json"] for _, url, kw in fake.calls if "/tickets" in url][0]
         self.assertEqual(body["Filters"], [{"Facet": "user", "Id": "u-1"}])
@@ -169,12 +168,12 @@ class LookupTests(TestCase):
         page, _ = self.look_up("104482", {"/assets/assettag/104482": items(clean), "/users/u-1": NO_FEES})
         self.assertContains(page, "Nothing owed")
         self.assertContains(page, "None open")
-        self.assertNotContains(page, 'class="cell at"')
+        self.assertNotContains(page, '<h2 class="warn">')
 
     def test_a_staff_device_is_not_called_a_student(self):
         staff = asset(Owner={"UserId": "u-2", "FullName": "Casey Teacher", "RoleName": "Faculty"})
         page, _ = self.look_up("104482", {"/assets/assettag/104482": items(staff)})
-        self.assertContains(page, '<p class="muted">Faculty</p>')
+        self.assertContains(page, '<dt>Role</dt><dd>Faculty</dd>')
         self.assertNotContains(page, "Student<")
 
     def test_an_unassigned_device(self):
@@ -344,7 +343,7 @@ class GoogleAndNetworkTests(TestCase):
     def test_nothing_else_connected_reads_as_before(self):
         page = self.look_up()
         self.assertContains(page, "Needs Mist or Meraki", count=1)
-        self.assertContains(page, "Not connected yet")
+        self.assertContains(page, "Google not connected yet")
         self.assertContains(page, "once Google Workspace is connected")
 
     def test_everything_connected_fills_every_card(self):
@@ -366,7 +365,7 @@ class GoogleAndNetworkTests(TestCase):
             "38% of 4.0 GB",
             "52% of 32.0 GB",
             "https://admin.google.com/ac/chrome/devices/g-device-1",
-            "Incident IQ and Google agree",
+            "Signed in last",
         ]:
             self.assertContains(page, expected)
         self.assertNotContains(page, "student6@students.example")
@@ -379,7 +378,7 @@ class GoogleAndNetworkTests(TestCase):
         organization.save()
         self.assertContains(self.look_up(), "Off network")
         # Mist saw it more recently than Meraki, so Mist leads the network card.
-        self.assertContains(page, "Mist at North Middle School")
+        self.assertContains(page, "<dt>Place</dt><dd>North Middle School</dd>")
         self.assertEqual(GoogleConfig.load().state, "Connected")
 
     def test_disagreements_with_google_are_listed(self):
@@ -388,41 +387,43 @@ class GoogleAndNetworkTests(TestCase):
         page = self.look_up(dict(STANDARD_OTHERS, **{GOOGLE_DEVICES_URL: FakeResponse(data={"chromeosdevices": [other]})}))
         self.assertContains(page, "Incident IQ and Google disagree")
         self.assertContains(page, "Google has asset ID 104428, but Incident IQ has asset tag 104482.")
-        self.assertContains(page, "the last sign-in Google saw was someone@students.example")
+        self.assertContains(page, "Someone else signed in last")
+        self.assertContains(page, '<li class="warn">someone@students.example</li>')
 
-    def test_the_connection_card_follows_the_access_point_to_its_switch_port(self):
+    def test_the_chain_follows_the_access_point_to_its_switch_port(self):
         self.connect()
         search = f"{MERAKI_API}/organizations/{MERAKI_ORG}/clients/search"
         page = self.look_up(dict(STANDARD_OTHERS, **MERAKI_SWITCH_ROUTES, **{search: MERAKI_ON_SWITCH}))
         for expected in [
-            "Mist policy: Student devices",
-            "Meraki policy: Students",
+            "<dt>Policy</dt><dd>Student devices</dd>",
+            "<dt>Meraki</dt><dd>Students</dd>",
             "North-IDF-5, port 38",
-            "The access point's uplink",
+            "Access point's switch port",
             "Trunk, native 71",
-            "Allows all",
+            "<dt>Allows</dt><dd>all</dd>",
         ]:
             self.assertContains(page, expected)
-        # The switch sighting does not take over "Where it is" from Mist.
-        self.assertContains(page, "Mist at North Middle School")
+        # The switch sighting does not take over the access point step from Mist.
+        self.assertContains(page, "<dt>Place</dt><dd>North Middle School</dd>")
         self.assertNotContains(page, "North-switch")
 
     def test_a_wired_device_shows_its_own_port(self):
         self.connect(mist=False)
         search = f"{MERAKI_API}/organizations/{MERAKI_ORG}/clients/search"
         page = self.look_up(dict(STANDARD_OTHERS, **MERAKI_SWITCH_ROUTES, **{search: MERAKI_ON_SWITCH}))
-        self.assertContains(page, "by Meraki, wired")
-        self.assertContains(page, "The device's own port")
-        self.assertContains(page, "VLAN 120")
+        self.assertContains(page, ", wired</span>")
+        self.assertContains(page, "<h2>Switch port, Meraki</h2>")
+        self.assertNotContains(page, "Last access point")
+        self.assertContains(page, "<dt>VLAN</dt><dd>120</dd>")
 
-    def test_a_switch_lookup_problem_is_shown_on_the_connection_card(self):
+    def test_a_switch_lookup_problem_is_shown_on_the_chain(self):
         self.connect()
         search = f"{MERAKI_API}/organizations/{MERAKI_ORG}/clients/search"
         routes = dict(STANDARD_OTHERS, **MERAKI_SWITCH_ROUTES, **{search: MERAKI_ON_SWITCH})
         routes[f"{MERAKI_API}/devices/Q2KW-0000-0001/switch/ports/38"] = FakeResponse(status=500)
         page = self.look_up(routes)
         self.assertContains(page, "Meraki: Meraki had an internal error")
-        self.assertContains(page, "Mist at North Middle School")
+        self.assertContains(page, "<dt>Place</dt><dd>North Middle School</dd>")
 
     def test_a_google_problem_does_not_sink_the_lookup(self):
         self.connect()
@@ -431,7 +432,7 @@ class GoogleAndNetworkTests(TestCase):
         self.assertContains(page, "Google had an internal error (HTTP 500).")
         self.assertEqual(GoogleConfig.load().state, "Error")
         # No MAC from Google, so Mist is asked for the serial as the device's name.
-        self.assertContains(page, "Mist at North Middle School")
+        self.assertContains(page, "<dt>Place</dt><dd>North Middle School</dd>")
 
     def test_no_mac_and_no_name_in_mist(self):
         self.connect()
@@ -439,7 +440,7 @@ class GoogleAndNetworkTests(TestCase):
             GOOGLE_DEVICES_URL: FakeResponse(status=500),
             f"{MIST_API}/orgs/{MIST_ORG}/clients/search": FakeResponse(data={"results": []}),
         }))
-        self.assertContains(page, "Atlas finds devices on the network by the MAC address", count=2)
+        self.assertContains(page, "Atlas finds devices on the network by the MAC address", count=1)
 
     def test_a_chromebook_google_does_not_have(self):
         self.connect(mist=False, meraki=False)
@@ -460,12 +461,11 @@ class GoogleAndNetworkTests(TestCase):
             f"{MIST_API}/orgs/{MIST_ORG}/clients/search": FakeResponse(data={"results": []}),
             f"{MERAKI_API}/organizations/{MERAKI_ORG}/clients/search": meraki,
         }))
-        self.assertContains(page, "Last access point</small>")  # the bar
+        self.assertContains(page, "<h2>Last access point, Meraki MR42</h2>")
         self.assertContains(page, "NMS-AP-301")
-        self.assertContains(page, "Meraki MR42 · Online")
         self.assertContains(page, "North-IDF-5, port 38")  # the access point's uplink, not a wired device
         self.assertContains(page, 'href="https://dashboard.example/ap"')
-        self.assertNotContains(page, "by Meraki, wired")
+        self.assertNotContains(page, ", wired</span>")
         self.assertNotContains(page, "Mist has not seen this device")
 
     def test_the_nightly_copy_remembers_past_a_week(self):
@@ -474,7 +474,7 @@ class GoogleAndNetworkTests(TestCase):
         page = self.look_up(
             dict(STANDARD_OTHERS, **{f"{MIST_API}/orgs/{MIST_ORG}/clients/search": FakeResponse(data={"results": []})})
         )
-        self.assertContains(page, "<b>South High</b>")
+        self.assertContains(page, '<b class="name">South High</b>')
         self.assertNotContains(page, "Mist has not seen this device")
 
     def test_not_seen_on_the_network(self):
